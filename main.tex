@@ -1,0 +1,70 @@
+% !TeX program = pdflatex
+% !BIB program = bibtex
+% !TeX encoding = UTF-8
+
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{bm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\usepackage{textcomp}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{cite}
+
+\graphicspath{{figures/}}
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+
+\DeclareMathOperator{\sinc}{sinc}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\sigmoid}{sigmoid}
+\DeclareMathOperator{\IDFT}{IDFT}
+\DeclareMathOperator{\MDL}{MDL}
+\DeclareMathOperator{\ReOp}{Re}
+
+\begin{document}
+
+% TODO: Finalize authors, affiliations, and running header author name before submission.
+\title{Physics-Informed Multipath Parameter Estimation\\for Wireless Channel Measurements}
+
+\author{First Author,~\IEEEmembership{Student Member,~IEEE,}
+        Second Author,~\IEEEmembership{Member,~IEEE,}
+        and~Third Author,~\IEEEmembership{Senior Member,~IEEE}%
+\thanks{Manuscript received Month Day, Year; revised Month Day, Year. (Corresponding author: \textit{Name}.)}%
+\thanks{The authors are with the College of Electronic and Information Engineering, Nanjing University of Aeronautics and Astronautics, Nanjing 211106, China (e-mail: author@nuaa.edu.cn).}}
+
+% The paper headers
+\markboth{IEEE Transactions Manuscript Draft}%
+{Author \MakeLowercase{\textit{et al.}}: Physics-Informed Multipath Parameter Estimation Framework for Wireless Channel Measurements}
+
+\maketitle
+
+\begin{abstract}
+Accurate channel modeling is fundamental to sixth-generation (6G) wireless system design and relies heavily on wireless channel measurements. To extract propagation characteristics from measurement data for channel modeling, multipath component (MPC) parameter estimation plays an important role. However, achieving accurate, efficient estimation on practical measurements remains challenging. To this end, this paper proposes a physics-informed MPC parameter estimation framework for wireless channel measurement systems. First, to address the high computational complexity and manual tuning of classical high-resolution parameter estimation (HRPE) algorithms, we design a multistage physics-informed estimator. Each stage combines low-complexity analytical computations with trainable modules that replace costly steps and heuristic settings, improving computational efficiency while preserving accuracy. Second, the measurement system nonidealities are embedded into the signal model so that the estimation framework is better suited to practical measurement systems. Third, we propose a hybrid training strategy that combines supervised learning on labeled data with cross-snapshot physics consistency on unlabeled field measurements. This joint training aims to maintain estimation accuracy while improving robustness under real-world propagation conditions.  Compared with classical and deep-learning baselines, the proposed framework better resolves closely spaced MPCs and more effectively suppresses spurious MPCs, while maintaining high estimation accuracy and computational efficiency.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Multipath component (MPC) parameter estimation, physics-informed learning, hybrid training, channel measurement, deep unfolding, 
+\end{IEEEkeywords}
+
+\input{sections/sec1_introduction}
+\input{sections/sec2_framework}
+\input{sections/sec3_measurement}
+\input{sections/sec4_results}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper has presented a physics-informed multipath parameter estimation framework for wireless channel measurement systems. Combining the iterative structure of classical parameter estimators with the fast inference of neural networks, the framework builds a multistage physics-informed estimator in which trainable modules replace costly fine-grid searches and manual parameter tuning, achieving both physical interpretability and high computational efficiency. In addition, to adapt the framework to practical measurement systems, the calibrated residual system response and receiver noise variance are incorporated into the signal model for both training and estimation. Finally, to address the lack of reference multipath parameters in practical measurements, a multi-source hybrid training strategy is developed with a hybrid loss combining supervised and cross-snapshot physics-consistency terms. Across simulations, hardware channel-emulator tests, and four UAV-to-ground measurement scenarios, the framework closely tracks the CRB at moderate-to-high SNRs and outperforms classical and deep-learning baselines in closely spaced multipath resolution, delay estimation accuracy, and spurious-component suppression. On practical measurements, it cleanly recovers time-varying multipath delay and Doppler evolution with high CIR reconstruction accuracy, keeps cross-scene extrapolation NMSE variation within $10\%$ on unseen environments, and achieves a per-window estimation time of $4.39\,\mathrm{ms}$. Ablation results further confirm the individual contributions of the residual system response, channel-emulator data, and cross-snapshot verification loss. Overall, this work provides an accurate and computationally efficient tool for wireless channel measurement systems and measurement-based channel modeling.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

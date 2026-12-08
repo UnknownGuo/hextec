@@ -1,0 +1,199 @@
+\section{Physics-Informed Multipath Estimation Framework}
+\label{sec:framework}
+
+Fig.~\ref{fig:framework} illustrates the overall architecture of the proposed physics-informed multipath channel parameter estimation framework. It integrates four components: (i) a multi-source data pipeline combining ray-tracing (RT) simulation, channel-emulator measurements, and practical channel measurement data lacking reference multipath parameters; (ii) a calibrated measurement signal model incorporating Zadoff--Chu (ZC) correlation sounding, the residual system response, and receiver noise; (iii) a deep-unfolded $S$-stage estimator combining an analytical physics backbone with trainable modules; and (iv) an output verification and hybrid training loop that updates only the trainable modules. These components and the corresponding loss functions are detailed in the following subsections.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig01_framework}
+\caption{Overall architecture and workflow of the proposed physics-informed multipath channel parameter estimation framework, linking multi-source data, the calibrated signal model, the $S$-stage unfolded estimator, and hybrid training losses.}
+\label{fig:framework}
+\end{figure*}
+
+\subsection{Measurement Signal Model}
+\label{sec:signal_model}
+
+Consider a time-varying wireless channel probed over bandwidth $B$ by a periodic correlation-based channel measurement system. At each sounding interval $\Delta t$, the transmitter emits a length-$U$ discrete baseband ZC sequence with chip spacing $\Delta\tau = 1/B$ and root index $r$ coprime to $U$:
+\begin{equation}
+\label{eq:zc_seq}
+x(n) = \exp\!\left(-\mathrm{j}\frac{\pi r n(n + c_{\mathrm{f}})}{U}\right), \quad n = 0,\dots,U-1
+\end{equation}
+where $c_{\mathrm{f}} = U \bmod 2$. Because $x(n)$ maintains a constant time-domain envelope and a flat $U$-point discrete Fourier transform (DFT) magnitude $\lvert X(f_u)\rvert = \sqrt{U}$ across all baseband frequency offsets $f_u \in [-B/2, B/2)$, it avoids nonlinear power-amplifier distortion at the transmitter while exciting the entire measurement band uniformly without spectral nulls.
+
+A quasi-stationary observation window comprises $M$ consecutive sounding snapshots spaced by $\Delta t$, where $M$ balances channel quasi-stationarity against Doppler resolution and the single-sequence duration $U\Delta\tau$ is much shorter than the channel coherence time. Within each window, the dominant specular propagation channel is modeled as a superposition of $L$ discrete MPCs with approximately constant complex gains $\alpha_\ell$, delays $\tau_\ell$, and Doppler shifts $\nu_\ell$, whereas unmodeled diffuse multipath components are not explicitly separated and may remain in the fitting residual. Accounting for the composite transceiver hardware chain response $C(f_u)$, the raw received frequency-domain signal at snapshot index $m \in \{0,\dots,M-1\}$ and frequency bin $u \in \{0,\dots,U-1\}$ is given by
+\begin{equation}
+\label{eq:raw_rx_freq}
+Y_m^{\mathrm{raw}}(f_u) = X(f_u)C(f_u)\!\sum_{\ell=1}^{L} \alpha_\ell\,\mathrm{e}^{\mathrm{j}2\pi(\nu_\ell m\Delta t - f_u\tau_\ell)} + V_m(f_u)
+\end{equation}
+where $V_m(f_u)$ denotes additive receiver noise. At the receiver, pulse compression via frequency-domain reference correlation $X^*(f_u)/\lvert X(f_u)\rvert^2$ cancels $X(f_u)$ identically without noise enhancement. Applying the regularized system response calibration filter $W(f_u)$ in Section~\ref{sec:meas_system} and taking a $U$-point inverse DFT (IDFT) then yields the calibrated discrete baseband channel impulse response (CIR) at snapshot index $m$ and delay tap $n \in \{0,\dots,U-1\}$:
+\begin{equation}
+\label{eq:scalar_model}
+y(m,n) = \sum_{\ell=1}^{L} \alpha_\ell \exp\!\big(\mathrm{j}2\pi\nu_\ell m\Delta t\big)\, h(n;\tau_\ell) + w(m,n)
+\end{equation}
+where $w(m,n)$ represents the calibrated receiver noise approximated as zero-mean circularly symmetric complex white Gaussian noise with variance $\sigma^2$, and $h(n;\tau)$ is the calibrated per-MPC delay response:
+\begin{equation}
+\label{eq:single_path_cir}
+h(n;\tau) = \frac{1}{U}\sum_{u=0}^{U-1} G(f_u)\,\mathrm{e}^{-\mathrm{j}2\pi f_u\tau}\,\mathrm{e}^{\mathrm{j}\frac{2\pi un}{U}}
+\end{equation}
+with $G(f_u) = W(f_u)C(f_u)$ denoting the residual system response after system response calibration~\cite{semper2023hrpe,wang2020mmwave,gentile2020benchmarking}. Even after calibration, regularization against DC-notch and band-edge noise amplification together with finite reference-measurement accuracy leaves residual amplitude roll-off and phase ripples in $G(f)$, as characterized in Section~\ref{sec:nonideal_cal}. Consequently, $h(n;\tau)$ deviates from an ideal band-limited $\sinc$ kernel; ignoring $G(f)$ leaves unmodeled sidelobe residuals after subtracting strong paths, which iterative estimators readily mistake for spurious MPCs~\cite{landmann2012impact}. Embedding the measured $G(f)$ into (\ref{eq:single_path_cir}) keeps the signal model aligned with the practical measurement system.
+
+Each observation window is partitioned into the first $M_{\mathrm{e}}$ estimation snapshots and the last $M_{\mathrm{v}}$ verification snapshots, with $M = M_{\mathrm{e}} + M_{\mathrm{v}}$. The estimator operates strictly on the $M_{\mathrm{e}}$ estimation snapshots, totaling $N_{\mathrm{obs}} = M_{\mathrm{e}}U$ complex samples, while the $M_{\mathrm{v}}$ verification snapshots are withheld from forward estimation and reserved for extrapolation evaluation during training and testing. Stacking the estimation snapshots columnwise into $\mathbf{y} \in \mathbb{C}^{N_{\mathrm{obs}}}$ casts (\ref{eq:scalar_model}) into the vector form
+\begin{equation}
+\label{eq:vector_model}
+\mathbf{y} = \mathbf{A}(\boldsymbol{\tau},\boldsymbol{\nu})\,\boldsymbol{\alpha} + \mathbf{w}
+\end{equation}
+where $\boldsymbol{\tau}, \boldsymbol{\nu} \in \mathbb{R}^{L}$ and $\boldsymbol{\alpha} \in \mathbb{C}^{L}$ collect the MPC parameters, $\mathbf{w}$ is the stacked noise vector, and the $\ell$th column of the steering matrix $\mathbf{A}(\boldsymbol{\tau},\boldsymbol{\nu}) = [\mathbf{a}_1,\dots,\mathbf{a}_L]$ is the Kronecker steering vector $\mathbf{a}_\ell = \mathbf{h}(\tau_\ell) \otimes \mathbf{d}(\nu_\ell)$. Here, $\mathbf{h}(\tau) = [h(0;\tau),\dots,h(U-1;\tau)]^{\mathrm{T}}$ and $\mathbf{d}(\nu) = [1,\mathrm{e}^{\mathrm{j}2\pi\nu\Delta t},\dots,\mathrm{e}^{\mathrm{j}2\pi\nu(M_{\mathrm{e}}-1)\Delta t}]^{\mathrm{T}}$ are the delay-response and Doppler-phase vectors, respectively. Because $\mathbf{y}$ is linear in $\boldsymbol{\alpha}$, the complex gains admit a closed-form regularized least-squares solution for given delays and Doppler shifts, whereas the nonlinear dependence on $(\boldsymbol{\tau},\boldsymbol{\nu})$ motivates joint iterative estimation.
+
+\subsection{Deep-Unfolded Estimator}
+\label{sec:unfolded_estimator}
+
+The estimator unfolds iterative multipath estimation into $S$ structurally identical stages built on the calibrated signal model. Within each stage, closed-form gain estimation and joint delay--Doppler updates form the backbone, while three trainable modules are embedded solely to replace manually tuned parameters for sub-grid localization, detection and pruning thresholds, and update step sizes. Rather than predicting channel parameters directly, these modules adjust physics-based baselines under explicit constraints, with candidate admission and pruning gated by minimum description length (MDL) checks and parameter updates accepted only upon reducing residual energy.
+
+\subsubsection{Separation Constraint and MDL Threshold}
+\label{sec:resolution_mdl}
+
+The Rayleigh delay resolution of the measurement system is $\Delta\tau = 1/B$, while the Rayleigh Doppler resolution over the estimation snapshots is $\Delta\nu = 1/(M_{\mathrm{e}}\Delta t)$. Together they define one Rayleigh resolution grid unit in the delay--Doppler domain. For any two distinct MPCs $\ell$ and $\ell'$, their grid-normalized separation is
+\begin{equation}
+\label{eq:norm_sep}
+d_{\ell\ell'} = \sqrt{\left(\frac{\tau_\ell - \tau_{\ell'}}{\Delta\tau}\right)^2 + \left(\frac{\nu_\ell - \nu_{\ell'}}{\Delta\nu}\right)^2}.
+\end{equation}
+When two MPCs are excessively close, their steering vectors become highly correlated, making their complex gains difficult to separate at finite signal-to-noise ratio (SNR)~\cite{tang2013offgrid,hansen2018superfast} and often causing a single physical path to split into opposing-phase spurious MPCs. Accordingly, the estimator enforces a sub-Rayleigh minimum separation $d_{\ell\ell'} \ge d_{\min}$ on all output MPC pairs, where $d_{\min}$ is a fraction of one Rayleigh resolution grid unit, and merges closer duplicate MPCs at the end of each stage. This preserves sub-Rayleigh resolution while suppressing spurious path splitting.
+
+To balance fitting error against the number of MPCs $L$, we adopt the MDL criterion~\cite{mariani2015mdl}. Because each MPC introduces four real parameters---delay, Doppler shift, and the real and imaginary parts of its complex gain---the MDL complexity penalty is $2L\ln N_{\mathrm{obs}}$. Under the complex white Gaussian noise model in (\ref{eq:vector_model}), substituting the negative log-likelihood, multiplying by $\sigma^2$, and dropping $L$-independent constants yields the equivalent MDL cost
+\begin{equation}
+\label{eq:mdl_cost}
+C(L) = \lVert\mathbf{r}_L\rVert^2 + L\eta, \qquad \eta = 2\sigma^2\ln N_{\mathrm{obs}}
+\end{equation}
+where $\mathbf{r}_L = \mathbf{y} - \mathbf{A}(\hat{\boldsymbol{\tau}},\hat{\boldsymbol{\nu}})\hat{\boldsymbol{\alpha}}$ is the residual after fitting $L$ MPCs and $\eta$ is the per-MPC complexity penalty.
+
+For a candidate MPC at $(\tau,\nu)$ with steering vector $\mathbf{a} = \mathbf{h}(\tau) \otimes \mathbf{d}(\nu)$, the residual projection energy is
+\begin{equation}
+\label{eq:proj_energy}
+\Delta P(\tau,\nu) = \frac{\left|\mathbf{a}^{\mathrm{H}}\mathbf{r}_L\right|^2}{\left\lVert\mathbf{a}\right\rVert^2}.
+\end{equation}
+Holding the existing gains fixed, admitting this candidate reduces $C(L)$ in (\ref{eq:mdl_cost}) if $\Delta P(\tau,\nu) > \eta$, making $\eta$ the baseline detection threshold; final admission is checked after joint gain refitting. Under white Gaussian noise at a fixed coordinate, $\Delta P/\sigma^2$ is unit-mean exponentially distributed~\cite{mamandipoor2016nomp}, giving a single-point white-noise reference with tail probability $N_{\mathrm{obs}}^{-2}$ at $\eta = 2\sigma^2\ln N_{\mathrm{obs}}$.
+
+\subsubsection{Single-Stage Iteration Workflow}
+\label{sec:stage_workflow}
+
+Each stage $s \in \{1,\dots,S\}$ refines the MPC set passed from the previous stage, starting from an empty set at stage~1, through the five steps in Fig.~\ref{fig:one_stage}.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig02_one_stage}
+\caption{Single-stage iteration workflow and parameter evolution in the delay--Doppler domain: (a) residual map and grid peaks; (b) sub-grid refinement; (c) candidate MPC decision; (d) joint parameter update; (e) spurious MPC pruning and merging; (f) updated MPC set. Orange-bordered boxes indicate trainable modules.}
+\label{fig:one_stage}
+\end{figure*}
+
+\textbf{Step~1---Gain and Residual Estimation:} Starting from the current delays and Doppler shifts, we assemble the steering matrix $\mathbf{A}$ and solve for the complex gains and residual in closed form via regularized least squares:
+\begin{equation}
+\label{eq:ridge_ls}
+\hat{\boldsymbol{\alpha}} = \left(\mathbf{A}^{\mathrm{H}}\mathbf{A} + \lambda\mathbf{I}\right)^{-1}\mathbf{A}^{\mathrm{H}}\mathbf{y}, \qquad
+\mathbf{r} = \mathbf{y} - \mathbf{A}\hat{\boldsymbol{\alpha}}
+\end{equation}
+where a small regularization parameter $\lambda > 0$ stabilizes inversion for closely spaced MPCs with negligible amplitude bias; when no MPC is currently active, $\mathbf{r} = \mathbf{y}$ directly.
+
+\textbf{Step~2---Candidate Generation and Sub-Grid Refinement:} We evaluate the residual matching map $\Delta P$ in (\ref{eq:proj_energy}) on a delay--Doppler search grid spaced by $\Delta\tau$ in delay and $\delta\nu = 1/(M\Delta t)$ in Doppler via an $M$-point zero-padded fast Fourier transform (FFT), while still computing $\Delta P$ strictly over the $M_{\mathrm{e}}$ estimation snapshots using the calibrated delay response in (\ref{eq:single_path_cir}). Here, $\delta\nu$ is finer than the Rayleigh resolution $\Delta\nu$ only to densify the initial search grid. As shown in Fig.~\ref{fig:one_stage}(a), the top two-dimensional local maxima of this map initialize candidate MPCs at grid coordinates $(\tau_{\mathrm{g}}, \nu_{\mathrm{g}})$.
+
+To reduce grid quantization error, the sub-grid refinement network in Fig.~\ref{fig:one_stage}(b) predicts continuous offsets around $(\tau_{\mathrm{g}}, \nu_{\mathrm{g}})$ together with an existence confidence score $\xi$, yielding a refined delay $\hat{\tau}$ and an initial Doppler estimate $\tilde{\nu}$. To further improve Doppler accuracy, local $\sinc$ interpolation of the residual around $\hat{\tau}$ extracts a per-snapshot complex time series along the delay trajectory without replacing the calibrated model in (\ref{eq:single_path_cir}). Within the unambiguous Doppler interior, adjacent-snapshot conjugate products of this time series yield a phase-difference Doppler estimate $\nu_\phi$ together with an inter-snapshot phase-consistency measure $\kappa \in [0,1]$, defined as the ratio of the vector-sum magnitude to the sum of magnitudes. The two Doppler estimates are then fused as
+\begin{equation}
+\label{eq:doppler_fusion}
+\hat{\nu} = (1-\kappa)\tilde{\nu} + \kappa\nu_\phi.
+\end{equation}
+Higher phase consistency favors the finer phase-difference estimate $\nu_\phi$, whereas weaker consistency under multipath interference or low SNR shifts weight back toward $\tilde{\nu}$. The resulting candidate parameters $(\hat{\tau}, \hat{\nu}, \xi)$ are passed to Step~3.
+
+\textbf{Step~3---Sequential Candidate Admission:} For each candidate $c$, we form its calibrated steering vector $\mathbf{a}_c$ at $(\hat{\tau}_c, \hat{\nu}_c)$ and discard candidates within separation $d_{\min}$ of any previously retained MPC. As shown in Fig.~\ref{fig:one_stage}(c), the eligible candidates are then tested sequentially over several rounds per stage: in each round, we recompute the projection energy $\Delta P_c$ on the current residual $\mathbf{r}$, pick the strongest candidate, and test
+\begin{equation}
+\label{eq:adapt_thresh}
+\Delta P_c > \rho_c\eta, \qquad \rho_c = \exp\!\big[-(\gamma\xi_c + b_s)/\beta\big]
+\end{equation}
+where $\beta > 0$, $\gamma$, and the stage-specific bias $b_s$ are trainable scalars, making $\rho_c$ a positive, candidate-dependent multiplier relative to $\eta$. If the candidate passes (\ref{eq:adapt_thresh}), it is provisionally added to the MPC set, its projection onto $\mathbf{a}_c$ is subtracted from $\mathbf{r}$ for the next round, and remaining candidates within a wider intra-stage exclusion radius are suppressed to avoid re-selecting sidelobes prior to joint refinement. As a computational heuristic, sequential testing terminates once the strongest remaining candidate fails (\ref{eq:adapt_thresh}). Afterward, we jointly refit the complex gains via (\ref{eq:ridge_ls}) and retain the newly added MPCs as a group only if the MDL cost in (\ref{eq:mdl_cost}) does not exceed its pre-detection value; otherwise, the pre-detection MPC set is restored.
+
+\textbf{Step~4---Joint Delay--Doppler Refinement:} If no MPC is active, Steps~4 and~5 are skipped; otherwise, we perform a joint Levenberg--Marquardt (LM) update of all retained delays and Doppler shifts [Fig.~\ref{fig:one_stage}(d)]. Differentiating the residual with respect to $(\boldsymbol{\tau},\boldsymbol{\nu})$ at the current gain estimate $\hat{\boldsymbol{\alpha}}$ yields the fixed-gain Jacobian $\mathbf{J}$, whose two columns for MPC $\ell$ are $-\hat{\alpha}_\ell\,\partial\mathbf{a}_\ell/\partial\tau_\ell$ and $-\hat{\alpha}_\ell\,\partial\mathbf{a}_\ell/\partial\nu_\ell$. To account for linear gain coupling without differentiating through the matrix inverse, we apply the Kaufman projected-Jacobian approximation $\mathbf{J}_\perp = \mathbf{P}^\perp\mathbf{J}$~\cite{chen2019varpro}, where $\mathbf{P}^\perp = \mathbf{I} - \mathbf{A}(\mathbf{A}^{\mathrm{H}}\mathbf{A} + \lambda\mathbf{I})^{-1}\mathbf{A}^{\mathrm{H}}$ reuses the regularized inverse from (\ref{eq:ridge_ls}). The real-valued parameter update $\mathbf{q}$ is then solved from the column-scaled damped normal equations:
+\begin{equation}
+\label{eq:lm_step}
+\left(\ReOp\{\mathbf{J}_\perp^{\mathrm{H}}\mathbf{J}_\perp\} + \mu\mathbf{D}^2\right)\mathbf{q} = -\ReOp\{\mathbf{J}_\perp^{\mathrm{H}}\mathbf{r}\}
+\end{equation}
+where $\mathbf{D}$ is the diagonal matrix of column norms of $\mathbf{J}_\perp$ floored by a small constant for numerical stability, and the LM step-size network provides the initial damping factor $\mu$ and step-size multiplier $\omega$.
+
+For each trial, we scale $\mathbf{q}$ by $\omega$, clip every delay and Doppler increment to half its grid spacing within the valid search bounds, and refit the complex gains via (\ref{eq:ridge_ls}). The trial is accepted only if it reduces the estimation-snapshot residual energy $\lVert\mathbf{r}\rVert^2$ relative to the pre-update value; otherwise, $\mu$ is increased geometrically and (\ref{eq:lm_step}) is re-solved from the same pre-update state up to a small retry budget, reverting to the pre-update parameters and gains if no trial succeeds.
+
+\textbf{Step~5---Spurious-MPC Pruning and Merging:} For each currently retained MPC, we compute its leave-one-out cost increment under the regularized least-squares objective [Fig.~\ref{fig:one_stage}(e)]:
+\begin{equation}
+\label{eq:loo_prune}
+\Delta_\ell = \frac{|\hat{\alpha}_\ell|^2}{\left[\left(\mathbf{A}^{\mathrm{H}}\mathbf{A} + \lambda\mathbf{I}\right)^{-1}\right]_{\ell\ell}}.
+\end{equation}
+Using the trainable pruning multiplier $\rho_d = \exp(-b_d/\beta)$, where $b_d$ is a shared pruning bias and $\beta$ is shared with (\ref{eq:adapt_thresh}), MPCs failing $\Delta_\ell > \rho_d\eta$ are flagged for provisional removal. After removing the flagged MPCs, we refit the gains via (\ref{eq:ridge_ls}) and accept the deletions as a batch only if the MDL cost in (\ref{eq:mdl_cost}) with the unchanged penalty $\eta$ does not increase; otherwise, the pre-pruning set is restored. The MDL check governs only pruning; subsequently, any MPC pair separated by less than $d_{\min}$ in (\ref{eq:norm_sep}) is unconditionally merged into its estimation-snapshot energy-weighted average to suppress duplicate splitting.
+
+The updated MPC set is then passed to the next stage [Fig.~\ref{fig:one_stage}(f)]. After the final stage $S$, we refit the complex gains of the $\hat{L}$ retained MPCs on the estimation snapshots via (\ref{eq:ridge_ls}) and substitute the resulting parameters into (\ref{eq:scalar_model}) to reconstruct all $M$ CIR snapshots, including the withheld verification snapshots.
+
+\subsubsection{Embedded Trainable Modules}
+\label{sec:trainable_modules}
+
+Table~\ref{tab:modules} lists the control targets and parameter counts of the three embedded trainable modules, whose designs are summarized below.
+
+\begin{table}[!t]
+\centering
+\caption{Trainable Modules in the Unfolded Estimator}
+\label{tab:modules}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Module & Control & Params. \\
+\midrule
+Sub-grid refinement & Sub-grid offsets, $\xi$ & $59\,337$ \\
+Adaptive detection \& pruning thresholds & $\rho_c, \rho_d$ & $8$ \\
+LM step-size control & $\mu, \omega$ & $114$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Sub-Grid Refinement Network:} Around each candidate peak $(\tau_{\mathrm{g}}, \nu_{\mathrm{g}})$, a small local patch is extracted from the real part, imaginary part, and log-magnitude of the normalized residual delay--Doppler spectrum. Together with the normalized grid coordinates and candidate energy rank, this patch feeds a candidate-shared multilayer perceptron (MLP) that predicts coarse and fine continuous offsets along delay and Doppler plus the existence confidence score $\xi$. Each coordinate offset combines a bounded coarse $\tanh$ shift with a much smaller fine $\tanh$ correction, confining refinement to a few grid bins around $(\tau_{\mathrm{g}}, \nu_{\mathrm{g}})$ while preserving fine sub-grid sensitivity.
+
+\textbf{Adaptive Detection and Pruning Thresholds:} Although displayed as separate Step~3 and Step~5 blocks in Fig.~\ref{fig:framework}, the positive multipliers $\rho_c$ and $\rho_d$ share the same scale parameter $\beta$ and are therefore grouped into one $8$-parameter threshold module in Table~\ref{tab:modules} for $S=5$: a positive scale $\beta$, a confidence weight $\gamma$, a shared pruning bias $b_d$, and five stage-specific admission biases $b_s$. Because admission depends on candidate confidence and stage index whereas pruning applies a shared, candidate-independent threshold, the two cutoffs operate asymmetrically under batch MDL verification.
+
+\textbf{LM Step-Size Control:} A stage-shared single-hidden-layer MLP maps four dimensionless state features---normalized stage progress, relative residual energy, normalized threshold level, and active MPC count---to two control outputs. Through clipped exponential and sigmoid mappings around a nominal damping baseline, these outputs produce a bounded positive damping factor $\mu$ and a step-size multiplier $\omega \in (0,1)$, adapting update aggressiveness to the current residual state without destabilizing convergence.
+
+\subsection{Hybrid Loss Functions}
+\label{sec:loss_functions}
+
+During training, we jointly optimize all three trainable modules using a physics-consistency loss on all windows and an additional supervised loss whenever reference MPC parameters are available.
+
+For the physics-consistency loss, let $\hat{y}(m,n)$ denote the reconstructed CIR obtained by substituting the estimated MPC parameters into the noiseless calibrated signal model (\ref{eq:scalar_model}). The estimation-snapshot reconstruction error $\mathcal{L}_{\mathrm{fit}}$ and verification-snapshot extrapolation error $\mathcal{L}_{\mathrm{ver}}$ are defined as
+\begin{align}
+\mathcal{L}_{\mathrm{fit}} &= \frac{\sum_{m=0}^{M_{\mathrm{e}}-1}\sum_{n=0}^{U-1} |\hat{y}(m,n) - y(m,n)|^2}{\sum_{m=0}^{M_{\mathrm{e}}-1}\sum_{n=0}^{U-1} |y(m,n)|^2}, \nonumber\\
+\mathcal{L}_{\mathrm{ver}} &= \frac{\sum_{m=M_{\mathrm{e}}}^{M-1}\sum_{n=0}^{U-1} |\hat{y}(m,n) - y(m,n)|^2}{\sum_{m=M_{\mathrm{e}}}^{M-1}\sum_{n=0}^{U-1} |y(m,n)|^2}. \label{eq:phys_loss}
+\end{align}
+Minimizing only $\mathcal{L}_{\mathrm{fit}}$ encourages the estimator to add extraneous MPCs that fit in-window noise, whereas $\mathcal{L}_{\mathrm{ver}}$ penalizes solutions that improve estimation-snapshot fit without generalizing to the subsequent withheld snapshots.
+
+For training windows with reference parameters, the Hungarian algorithm establishes an optimal one-to-one assignment between estimated and reference MPCs based on grid-normalized delay and Doppler distance, declaring pairs within a local matching neighborhood as matched. The supervised loss comprises three terms:
+\begin{itemize}
+    \item \textbf{Delay--Doppler estimation error $\mathcal{L}_{\mathrm{coord}}$:} Average logarithmic grid-normalized delay and Doppler error over matched pairs, set to zero when no pair matches. The logarithmic compression prevents occasional large initial errors from dominating early training gradients.
+    \item \textbf{Spurious-MPC penalty $\mathcal{L}_{\mathrm{fp}}$:} Average number of unmatched estimated MPCs per window, weighted by the soft gate activations during backpropagation so that gradients directly discourage false alarms.
+    \item \textbf{Candidate detection loss $\mathcal{L}_{\mathrm{birth}}$:} Binary cross-entropy applied to the sigmoid-activated log-ratio admission margin of tested Step~3 candidates. A candidate receives a positive target if it lies within the matching neighborhood of a reference MPC that was undetected at stage start and has noiseless estimation-snapshot energy above $\eta$, and a negative target otherwise; candidates near already active MPCs at stage start are masked out from supervision.
+\end{itemize}
+
+Combining these terms yields the total physics-consistency loss and total supervised loss:
+\begin{equation}
+\label{eq:total_loss}
+\mathcal{L}_{\mathrm{phys}} = \mathcal{L}_{\mathrm{fit}} + \mathcal{L}_{\mathrm{ver}}, \qquad
+\mathcal{L}_{\mathrm{sup}} = \mathcal{L}_{\mathrm{coord}} + \mathcal{L}_{\mathrm{fp}} + \mathcal{L}_{\mathrm{birth}}.
+\end{equation}
+Practical measurement windows without reference parameters are trained solely with $\mathcal{L}_{\mathrm{phys}}$, whereas simulation and channel-emulator windows use the composite objective $\mathcal{L}_{\mathrm{phys}} + w_{\mathrm{sup}}\mathcal{L}_{\mathrm{sup}}$ with supervised weight $w_{\mathrm{sup}}$. While the forward pass executes hard admission and retention decisions, backpropagation applies straight-through sigmoid surrogates to the log-ratio admission and pruning margins, propagating gradients from $\mathcal{L}_{\mathrm{phys}}$ and $\mathcal{L}_{\mathrm{fp}}$ to the threshold parameters while holding discrete matching, MDL rollbacks, and close-pair merging fixed.
+
+\subsection{Multi-Source Hybrid Training}
+\label{sec:training}
+
+\subsubsection{Training Datasets}
+
+Hybrid training draws on three data sources under the same estimation-snapshot and verification-snapshot partition used in evaluation. The RT simulation dataset provides diverse reference MPC parameters synthesized with the platform's calibrated $G(f)$ and configured noise variances. The channel-emulator dataset provides preset reference parameters measured over real transceiver hardware, with strictly disjoint channel instances across training, validation, and testing. The practical measurement dataset lacks reference MPC parameters and is extracted exclusively from designated training time segments of each measured scenario using the platform's calibrated $G(f)$ and measured noise variances.
+
+\subsubsection{Training Procedure}
+
+Because the unfolded estimator couples $S$ iterative stages with three groups of trainable modules, training directly from random initialization on mixed multi-source data can hinder convergence. Therefore, training proceeds through one pretraining phase followed by two joint training stages:
+\begin{itemize}
+    \item \textbf{Sub-Grid Network Pretraining and Physical Baseline Initialization:} The sub-grid refinement network is first pretrained independently on single-stage candidate generation to acquire preliminary continuous offset estimation capability prior to multistage cascading. After loading its pretrained weights into the estimator, the adaptive threshold parameters are initialized to a neutral positive scale with zero confidence weight and biases so that both cutoffs reduce to the fixed baseline $\eta$, while the output layer of the LM step-size network is zero-initialized to start from the nominal damping baseline. This anchors joint training to a stable physical baseline.
+    \item \textbf{Stage~1---Joint Training With Reference Parameters:} Using the RT simulation and channel-emulator datasets, all three groups of trainable modules are jointly optimized under the composite loss in Section~\ref{sec:loss_functions} to establish reliable sub-grid localization and threshold decision capability.
+    \item \textbf{Stage~2---Multi-Source Hybrid Training:} Initialized from the Stage~1 model, training batches mix practical measurement windows with reference-parameter windows at a fixed ratio. Practical measurements leverage the cross-snapshot physics-consistency loss to adapt to practical propagation characteristics, while retaining reference-parameter supervision prevents the estimator from drifting away from physically meaningful multipath solutions under reconstruction alone.
+\end{itemize}
+
+To prevent the pretrained feature-extraction layers from drifting excessively during early unfolded training, the sub-grid refinement network is assigned a lower learning rate than the adaptive threshold parameters and the LM step-size network.

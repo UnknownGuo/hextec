@@ -1,0 +1,65 @@
+\section{Channel Measurement Platform and Non-Ideal Characteristic Calibration}
+\label{sec:measurement}
+
+\subsection{Channel Measurement Platform and Data Acquisition}
+\label{sec:meas_system}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig03_field_platform}
+\caption{Channel measurement platform, scenarios, and hardware calibration setups. (a) UAV-to-ground channel measurement platform; (b) measurement scenarios and UAV flight trajectories; (c) system response calibration; (d) channel-emulator measurement and VNA calibration.}
+\label{fig:field_platform}
+\end{figure*}
+
+Fig.~\ref{fig:field_platform}(a) illustrates the architecture of the custom-built unmanned aerial vehicle (UAV)-to-ground channel measurement system, whose configuration and design parameters are summarized in Table~\ref{tab:meas_params}. To accommodate strict airborne payload and endurance constraints while ensuring reliable link margin over air-to-ground distances, the system adopts an asymmetric decoupled transceiver design. On the airborne side, a compact payload pod mounted beneath the multirotor UAV integrates a software-defined radio (SDR) transmitter, an external $33\,\mathrm{dB}$ linear power amplifier (PA), an isolated uninterruptible power supply (UPS), and a Mini PC that logs transmitter operating states alongside real-time UAV position and velocity, feeding a vertically polarized omnidirectional antenna. On the ground side, a tripod-mounted vertically polarized omnidirectional receiving antenna at $2\,\mathrm{m}$ height is connected through a $35\,\mathrm{dB}$ external low-noise amplifier (LNA) to an SDR receiver and a host computer for continuous gap-free data streaming to disk. Because wired clock connections are infeasible between the airborne transmitter and ground receiver, both terminals incorporate global navigation satellite system (GNSS)-disciplined oscillators (GPSDOs) and one-pulse-per-second (1PPS) hardware triggers to lock carrier frequencies and align snapshot timing, preserving the inter-snapshot phase coherence required for Doppler processing and verification-snapshot extrapolation.
+
+The sounding waveform and timing parameters are co-designed for $4.9\,\mathrm{GHz}$ air-to-ground propagation characterization. Operating over a $B = 50\,\mathrm{MHz}$ bandwidth, the system provides a delay resolution of $\Delta\tau = 1/B = 20\,\mathrm{ns}$, corresponding to a $6\,\mathrm{m}$ path-length resolution while maintaining high per-tap SNR. Emitting a length-$1024$ ZC sequence at a snapshot interval of $\Delta t = 1\,\mathrm{ms}$ produces $U = 1024$ uniform delay taps per CIR snapshot and an unambiguous delay span of $20.48\,\mu\mathrm{s}$, which exceeds practical air-to-ground excess delays and reserves distant multipath-free delay taps for per-window noise-variance estimation. Meanwhile, the $1\,\mathrm{ms}$ snapshot interval provides an unambiguous Doppler range of $[-500, 500]\,\mathrm{Hz}$, covering the Doppler shifts induced by UAV flight at altitudes of $20\text{--}100\,\mathrm{m}$. Using this measurement system, campaigns were conducted across the urban, farmland, suburban, and over-water propagation scenarios shown in Fig.~\ref{fig:field_platform}(b)~\cite{zhu2026dataset}.
+
+To remove amplitude roll-off and delay dispersion introduced by the transceiver hardware chain, system response calibration is performed as illustrated in Fig.~\ref{fig:field_platform}(c). First, back-to-back (B2B) SDR measurement through a $60\,\mathrm{dB}$ fixed attenuator yields the B2B reference response $S_{\mathrm{B2B}}(f_u)$ capturing the SDR transceivers and interconnecting cables, while benchtop vector network analyzer (VNA) two-port $S_{21}$ sweeps measure $H_{\mathrm{PA}}(f_u)$ and $H_{\mathrm{LNA}}(f_u)$ for external component de-embedding at discrete frequency bins $f_u$, forming the composite chain response $C(f_u) = S_{\mathrm{B2B}}(f_u)\,H_{\mathrm{PA}}(f_u)\,H_{\mathrm{LNA}}(f_u)$. Owing to the zero-intermediate-frequency DC leakage notch and low band-edge SNR, applying $1/C(f_u)$ directly would severely amplify out-of-band and DC noise; therefore, a Tikhonov-regularized frequency-domain inverse filter~\cite{ge2022deembedding} is constructed as
+\begin{equation}
+\label{eq:tikhonov}
+W(f_u)=\frac{C^*(f_u)}{\lvert C(f_u)\rvert^2+\lambda_{\mathrm{cal}}},\;
+\lambda_{\mathrm{cal}}=10^{-3}\max_{u}\lvert C(f_u)\rvert^2.
+\end{equation}
+Multiplying each correlated frequency-domain snapshot by $W(f_u)$ and taking a $U$-point IDFT yields the calibrated time-domain CIR snapshot $y(m,n)$ in (\ref{eq:scalar_model}).
+
+To acquire real transceiver hardware measurements with precisely known reference multipath parameters, the SDR transmitter and receiver are connected directly through a hardware channel emulator without the external PA and LNA [Fig.~\ref{fig:field_platform}(d)]. Prior to measurement, the emulator is configured in a static single-tap through mode to measure its transfer response $H_{\mathrm{emu}}(f_u)$ via VNA $S_{21}$ sweeps~\cite{fan2018emulator}; substituting $S_{\mathrm{B2B}}(f_u)\,H_{\mathrm{emu}}(f_u)$ for $C(f_u)$ in (\ref{eq:tikhonov}) directly yields the joint system-and-emulator calibration filter.
+
+\begin{table}[!t]
+\centering
+\caption{Channel Measurement Platform Configuration and Parameters}
+\label{tab:meas_params}
+\begin{tabular}{@{}p{2.9cm}p{5.3cm}@{}}
+\toprule
+Parameter & Configuration \\
+\midrule
+Measurement system & Custom-built SDR channel measurement system \\
+Sounding sequence & ZC sequence, length $1024$ \\
+Carrier frequency & $4.9\,\mathrm{GHz}$ \\
+Sounding bandwidth & $50\,\mathrm{MHz}$ \\
+Delay resolution / span & $20\,\mathrm{ns}$ / $20.48\,\mu\mathrm{s}$ \\
+CIR snapshot interval & $1\,\mathrm{ms}$; unambiguous Doppler $[-500, 500]\,\mathrm{Hz}$ \\
+Antennas & Vertically polarized omnidirectional \\
+PA / LNA gain & $33\,\mathrm{dB}$ airborne / $35\,\mathrm{dB}$ ground \\
+Synchronization & Dual-end GPSDO and GNSS 1PPS trigger \\
+Altitude / height & UAV $20\text{--}100\,\mathrm{m}$; ground antenna $2\,\mathrm{m}$ \\
+Measurement scenarios & Urban, farmland, suburban, over-water, and channel-emulator multipath environments \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Modeling and Calibration of Measurement-Chain Non-Idealities}
+\label{sec:nonideal_cal}
+
+Although the system response calibration in Section~\ref{sec:meas_system} removes the primary amplitude and phase distortions of the transceiver chain, two residual hardware non-idealities directly enter the signal model and detection threshold in Section~\ref{sec:framework}: the residual system response $G(f)$ and the receiver noise variance $\sigma^2$.
+
+\begin{figure}[!tb]
+\centering
+\includegraphics[width=0.95\columnwidth]{fig05_residual_response}
+\caption{Measured residual system response $G(f)$ after system response calibration. (a) Magnitude response $\lvert G(f)\rvert$; (b) phase response $\arg G(f)$.}
+\label{fig:residual_resp}
+\end{figure}
+
+\textbf{Residual System Response $G(f)$:} While (\ref{eq:tikhonov}) suppresses excessive noise amplification, its regularized product $W(f_u)C(f_u)$ still departs from unity at the DC notch and band-edge roll-off regions, and reference measurement errors leave weak phase ripples. We therefore characterize the residual response $G(f)$ from calibrated reference measurements processed by (\ref{eq:tikhonov}). As shown in Fig.~\ref{fig:residual_resp}(a), $\lvert G(f)\rvert$ extracted from calibrated B2B measurements remains flat across the central band but rolls off by approximately $3.5\text{--}4.0\,\mathrm{dB}$ beyond $\lvert f\rvert > 20\,\mathrm{MHz}$, while Fig.~\ref{fig:residual_resp}(b) shows that $\arg G(f)$ exhibits periodic residual phase ripples of approximately $\pm 9^\circ$. In practice, the residual response $G(f)$ is characterized for each active UAV-to-ground front-end configuration and $G_{\mathrm{emu}}(f)$ is extracted from calibrated static single-tap channel-emulator reference measurements; both are embedded as fixed kernels in (\ref{eq:single_path_cir}) so that the forward model and simulated training data match calibrated measured CIRs.
+
+\textbf{Receiver Noise Variance $\sigma^2$:} Because the effective noise variance $\sigma^2$ of calibrated CIRs varies across hardware front-ends, propagation scenarios, and measurement instants, it is estimated per observation window from noise-only distant delay taps beyond the multipath support across the $M_{\mathrm{e}}$ estimation snapshots. Under this regularized calibration, the residual noise is approximated as zero-mean complex white Gaussian with variance $\sigma^2$ for analytical threshold derivation.
