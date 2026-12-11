@@ -1,7 +1,7 @@
 \section{Experimental Evaluation and Result Analysis}
 \label{sec:results}
 
-Each observation window consists of $M = 64$ consecutive CIR snapshots spanning $64\,\mathrm{ms}$ at a snapshot interval of $\Delta t = 1\,\mathrm{ms}$. During training and practical evaluation, the first $M_{\mathrm{e}} = 48$ snapshots are used for parameter estimation, while the remaining $M_{\mathrm{v}} = 16$ snapshots are reserved to test CIR reconstruction accuracy. The unfolded estimator uses $S = 5$ stages with a minimum separation of $d_{\min} = 0.5$ resolution grid units, and benchmark metrics in Table~\ref{tab:emulator} are averaged over three random seeds. Estimated MPCs are matched against reference multipath parameters on the simulation and channel-emulator datasets, whereas practical measurements without reference parameters are evaluated by the extrapolation normalized mean-square error (NMSE) on the withheld verification snapshots.
+Each observation window consists of $M = 64$ consecutive CIR snapshots spanning $64\,\mathrm{ms}$ at a snapshot interval of $\Delta t = 1\,\mathrm{ms}$. During training and practical evaluation, the first $M_{\mathrm{e}} = 48$ snapshots are used for parameter estimation, while the remaining $M_{\mathrm{v}} = 16$ snapshots are reserved to test CIR reconstruction accuracy. The unfolded estimator uses $S = 5$ stages with a minimum separation of $d_{\min} = 0.5$ Rayleigh resolution units, and benchmark metrics in Table~\ref{tab:emulator} are averaged over three random seeds. Estimated MPCs are matched against reference multipath parameters on the simulation and channel-emulator datasets, whereas practical measurements without reference parameters are evaluated by the verification-snapshot normalized mean-square error (NMSE) on the withheld verification snapshots.
 
 To cover classical sequential estimation, end-to-end neural estimation, and physics-based joint nonlinear optimization under identical test data, the proposed method is compared against three representative baselines:
 \begin{itemize}
@@ -16,7 +16,7 @@ To cover classical sequential estimation, end-to-end neural estimation, and phys
 \subsubsection{Close-Spaced Two-MPC Resolution Capability}
 \label{sec:two_mpc_res}
 
-We first evaluate multipath resolution capability on an equal-power, closely spaced two-MPC simulation test set. In this test, $\Delta\tau \in [0, 60]\,\mathrm{ns}$ in $2.5\,\mathrm{ns}$ steps and $\Delta\nu \in [-48, 48]\,\mathrm{Hz}$ in $4\,\mathrm{Hz}$ steps denote the pairwise delay and Doppler separations between the two MPCs. Center coordinates and initial phases are randomly drawn, spanning $625$ separation grid points and $12\,500$ Monte-Carlo trials in total. To penalize both missed detections and spurious splitting simultaneously, a trial is counted as resolved only when both reference MPCs are recovered without extra false components and each estimate lies within half a delay--Doppler search bin, namely $10\,\mathrm{ns}$ in delay and $7.8125\,\mathrm{Hz}$ in Doppler, of its corresponding reference path. Missed-detection and false-alarm rates are also evaluated along the $\Delta\nu = 0\,\mathrm{Hz}$ slice.
+We first evaluate multipath estimation resolution capability on an equal-power, closely spaced two-MPC simulation test set. In this test, $\Delta\tau \in [0, 60]\,\mathrm{ns}$ in $2.5\,\mathrm{ns}$ steps and $\Delta\nu \in [-48, 48]\,\mathrm{Hz}$ in $4\,\mathrm{Hz}$ steps denote the pairwise delay and Doppler separations between the two MPCs. The delay, Doppler shift, and initial phases of each MPC are randomly drawn, spanning $625$ separation grid points and $12\,500$ Monte-Carlo trials in total. To penalize both missed detections and spurious MPCs, the two MPCs are considered resolved only when exactly two MPCs are detected and each estimate falls within half a delay--Doppler search bin of its reference MPC. The missed-detection and false-alarm rates are also evaluated along the $\Delta\nu = 0\,\mathrm{Hz}$ slice.
 
 \begin{figure}[!t]
 \centering
@@ -25,12 +25,12 @@ We first evaluate multipath resolution capability on an equal-power, closely spa
 \label{fig:resolution}
 \end{figure}
 
-In Fig.~\ref{fig:resolution}(a), the proposed method achieves $P_{\mathrm{res}} \ge 0.90$ across $80.0\%$ of the tested separation grid points, substantially outperforming SAGE at $51.4\%$, whereas neither the single-step PI network nor VP-LM forms a stable high-resolution region. Specifically, SAGE produces numerous spurious MPCs at small separations; the single-step PI network displays a pronounced blind zone within $\Delta\tau \le 40\,\mathrm{ns}$ and $|\Delta\nu| \le 32\,\mathrm{Hz}$ where missed detections remain near $50\%$; and VP-LM exhibits elevated missed-detection and false-alarm rates on close pairs. By contrast, on the $\Delta\nu = 0\,\mathrm{Hz}$ slice in Fig.~\ref{fig:resolution}(b), the proposed method reaches $90\%$ resolution at the $20\,\mathrm{ns}$ Rayleigh delay limit while nearly eliminating spurious MPCs. The power delay profile (PDP) examples at $\Delta\tau = 35\,\mathrm{ns}$ in Fig.~\ref{fig:resolution}(c) illustrate this contrast: while the baselines either trigger sidelobe false alarms or miss one component, the proposed method cleanly recovers both paths.
+In Fig.~\ref{fig:resolution}(a), the proposed method achieves $P_{\mathrm{res}} \ge 0.90$ across $80.0\%$ of the tested separation grid points, substantially outperforming SAGE at $51.4\%$, whereas neither the single-step PI network nor VP-LM forms a stable high-resolution region. Specifically, SAGE produces numerous spurious MPCs at small separations; the single-step PI network displays a pronounced blind zone within $\Delta\tau \le 40\,\mathrm{ns}$ and $|\Delta\nu| \le 32\,\mathrm{Hz}$ where missed detections remain near $50\%$; and VP-LM exhibits elevated missed-detection and false-alarm rates on close pairs. By contrast, on the $\Delta\nu = 0\,\mathrm{Hz}$ slice in Fig.~\ref{fig:resolution}(b), the proposed method reaches $90\%$ resolution at the $20\,\mathrm{ns}$ Rayleigh delay limit while nearly eliminating spurious MPCs. The power delay profile (PDP) examples at $\Delta\tau = 35\,\mathrm{ns}$ in Fig.~\ref{fig:resolution}(c) illustrate this contrast: while the baselines either trigger sidelobe false alarms or miss one component, the proposed method cleanly resolves both MPCs.
 
 \subsubsection{SNR Performance and Comparison Against the Theoretical CRB}
 \label{sec:snr_crb}
 
-To examine estimation accuracy across SNR regimes, an equal-power two-MPC simulation scenario separated by $100\,\mathrm{ns}$ in delay and $78.125\,\mathrm{Hz}$ in Doppler is evaluated over single-MPC $\mathrm{SNR} = 20\log_{10}(|\alpha_0|/\sigma) \in [0, 40]\,\mathrm{dB}$ in $2\,\mathrm{dB}$ steps with $100$ Monte-Carlo trials per level. We compare the matched-MPC delay and Doppler root-mean-square errors (RMSEs) against the square root of the theoretical Cram\'er--Rao bound, $\sqrt{\mathrm{CRB}}$, with unknown complex gains treated as nuisance parameters, and report missed-detection and false-alarm rates separately.
+To evaluate estimation accuracy across SNR regimes, we consider two well-separated, equal-power MPCs spaced by five delay--Doppler search bins. The single-MPC SNR, defined as $\mathrm{SNR} = 20\log_{10}(|\alpha_0|/\sigma)$, varies from $0$ to $40\,\mathrm{dB}$ in $2\,\mathrm{dB}$ steps with $100$ Monte-Carlo trials per level. We compare the delay and Doppler root-mean-square errors (RMSEs) of matched MPCs against the square root of the Cram\'er--Rao bound $\sqrt{\mathrm{CRB}}$ under unknown complex gains, and report missed-detection and false-alarm rates separately.
 
 \begin{figure}[!t]
 \centering
@@ -39,9 +39,7 @@ To examine estimation accuracy across SNR regimes, an equal-power two-MPC simula
 \label{fig:snr_crb}
 \end{figure}
 
-Fig.~\ref{fig:snr_crb} shows the resulting RMSE and detection-error curves versus SNR. As seen in Fig.~\ref{fig:snr_crb}(a) and~(b), for $\mathrm{SNR} \ge 6\,\mathrm{dB}$, both the proposed method and SAGE closely approach $\sqrt{\mathrm{CRB}}$ in delay and Doppler RMSE. By contrast, the single-step PI network saturates near $0.5\,\mathrm{ns}$ in delay RMSE and $0.3\,\mathrm{Hz}$ in Doppler RMSE due to discrete grid-anchor regression, while VP-LM exceeds $\sqrt{\mathrm{CRB}}$ by a factor of $1.4\text{--}3.6$ above $28\,\mathrm{dB}$ SNR due to the convergence limit of fixed iteration steps.
-
-For detection reliability in Fig.~\ref{fig:snr_crb}(c) and~(d), the proposed method incurs higher missed detections than SAGE below $4\,\mathrm{dB}$ SNR, but its missed-detection rate drops below $1\%$ once $\mathrm{SNR} \ge 10\,\mathrm{dB}$. Meanwhile, it keeps false alarms near zero across the entire SNR range, avoiding both the $57.9\%$ low-SNR false-alarm rate of the single-step PI network and the $7.0\%$ high-SNR false-alarm rise of VP-LM.
+Fig.~\ref{fig:snr_crb} shows the resulting RMSE and detection-error curves versus SNR. As seen in Fig.~\ref{fig:snr_crb}(a) and~(b), for $\mathrm{SNR} \ge 6\,\mathrm{dB}$, both the proposed method and SAGE closely approach $\sqrt{\mathrm{CRB}}$ in delay and Doppler RMSE. By contrast, the single-step PI network saturates near $0.5\,\mathrm{ns}$ in delay RMSE and $0.3\,\mathrm{Hz}$ in Doppler RMSE due to discrete grid-anchor regression, while VP-LM exceeds $\sqrt{\mathrm{CRB}}$ by a factor of $1.4\text{--}3.6$ above $28\,\mathrm{dB}$ SNR due to the convergence limit of fixed iteration steps. For detection reliability in Fig.~\ref{fig:snr_crb}(c) and~(d), the proposed method incurs higher missed detections than SAGE below $4\,\mathrm{dB}$ SNR, but its missed-detection rate drops below $1\%$ once $\mathrm{SNR} \ge 10\,\mathrm{dB}$. Meanwhile, it keeps false alarms near zero across the entire SNR range, avoiding both the $57.9\%$ low-SNR false-alarm rate of the single-step PI network and the $7.0\%$ high-SNR false-alarm rise of VP-LM.
 
 \subsection{Channel-Emulator Measurement Results}
 \label{sec:emulator_results}
@@ -53,38 +51,38 @@ For detection reliability in Fig.~\ref{fig:snr_crb}(c) and~(d), the proposed met
 \label{fig:emulator_cdf}
 \end{figure*}
 
-To evaluate per-MPC accuracy over the actual measurement chain with known reference multipath parameters, validation is conducted on the unseen channel-emulator test set. In Table~\ref{tab:emulator}, estimated MPCs are matched against preset emulator parameters within gating tolerances of $20\,\mathrm{ns}$ in delay, $20.83\,\mathrm{Hz}$ in Doppler, and $6\,\mathrm{dB}$ in amplitude---corresponding to one delay bin and one Rayleigh Doppler bin---to compute detection precision, recall, F1 score, and parameter RMSEs. Because gated RMSEs only evaluate matched paths within the tolerance window, Fig.~\ref{fig:emulator_cdf}(a) and~(b) further plot empirical cumulative distribution functions (CDFs) of absolute delay and Doppler errors over all associated path pairs without applying any tolerance cutoff, while Fig.~\ref{fig:emulator_cdf}(c) reports gated recall stratified by relative MPC power.
+We next validate per-MPC estimation accuracy on the unseen channel-emulator test set, where reference multipath parameters are known over the actual transceiver chain. Table~\ref{tab:emulator} summarizes the overall detection performance and parameter RMSEs against the preset emulator parameters. To examine the error distribution and performance across MPC strengths in greater detail, Fig. 8(a) and (b) plot the empirical cumulative distribution functions (CDFs) of delay and Doppler errors, while Fig. 8(c) evaluates detection recall as a function of relative MPC power.
 
 \begin{table}[!t]
 \centering
-\caption{Per-MPC Estimation Performance on the Channel-Emulator Measurement Test Set (Strict Gated Matching)}
+\caption{Per-MPC Estimation Performance on the Channel-Emulator Measurement Test Set (Gated Matching)}
 \label{tab:emulator}
 \setlength{\tabcolsep}{2.8pt}
 \begin{tabular}{@{}lccccc@{}}
 \toprule
 Method & Prec. & Rec. & F1 & \begin{tabular}[c]{@{}c@{}}Delay\\ RMSE (ns)\end{tabular} & \begin{tabular}[c]{@{}c@{}}Doppler\\ RMSE (Hz)\end{tabular} \\
 \midrule
-SAGE~\cite{fleury1999sage} & \textbf{0.896} & 0.853 & 0.874 & 2.92 & \textbf{0.40} \\
+SAGE~\cite{fleury1999sage} & 0.896 & 0.853 & 0.874 & 2.92 & \textbf{0.40} \\
 Single-step PI net~\cite{karasek2025plans} & 0.885 & 0.751 & 0.813 & 2.94 & 1.60 \\
 VP-LM~\cite{golub1973varpro} & 0.808 & 0.790 & 0.799 & 2.93 & 0.83 \\
-Proposed & 0.888 & \textbf{0.876} & \textbf{0.882} & \textbf{2.60} & 0.49 \\
+Proposed & \textbf{0.899} & \textbf{0.880} & \textbf{0.884} & \textbf{2.67} & 0.49 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-As shown in Table~\ref{tab:emulator}, using two LM refinement steps per stage, the proposed method achieves the highest recall and F1 score while reducing in-gate delay RMSE by $11.0\%$ relative to SAGE, clearly outperforming both the single-step PI network and VP-LM. Its Doppler RMSE ($0.49\,\mathrm{Hz}$) is only slightly higher than that of SAGE ($0.40\,\mathrm{Hz}$) and remains substantially lower than those of the other baselines.
+As shown in Table~\ref{tab:emulator}, using two LM refinement steps per stage, the proposed method achieves the highest recall and F1 score while reducing in-gate delay RMSE by $8.6\%$ relative to SAGE, clearly outperforming both the single-step PI network and VP-LM. Its Doppler RMSE ($0.49\,\mathrm{Hz}$) is only slightly higher than that of SAGE ($0.40\,\mathrm{Hz}$) and remains substantially lower than those of the other baselines.
 
-Under ungated association in Fig.~\ref{fig:emulator_cdf}(a) and~(b), the proposed method maintains the tightest delay error tail, reaching the $90\%$ CDF level below $4\,\mathrm{ns}$ in delay and near $0.4\,\mathrm{Hz}$ in Doppler while avoiding the heavy error tails of the single-step PI network and VP-LM. Across relative power bins in Fig.~\ref{fig:emulator_cdf}(c), it leads SAGE on dominant and moderately strong paths and trails SAGE slightly on weak MPCs $20\text{--}30\,\mathrm{dB}$ below the peak, where the fixed-stage unfolding and MDL complexity penalty prioritize suppressing spurious components over extracting near-noise weak paths, while maintaining a wide margin over the single-step PI network and VP-LM.
+Under ungated association in Fig.~\ref{fig:emulator_cdf}(a) and~(b), the proposed method maintains the tightest delay error tail, reaching the $90\%$ CDF level below $4\,\mathrm{ns}$ in delay and near $0.4\,\mathrm{Hz}$ in Doppler while avoiding the heavy error tails of the single-step PI network and VP-LM. Across relative power bins in Fig.~\ref{fig:emulator_cdf}(c), it leads SAGE on dominant and moderately strong MPCs and trails SAGE slightly on weak MPCs $20\text{--}30\,\mathrm{dB}$ below the peak, where the fixed-stage unfolding and MDL complexity penalty prioritize suppressing spurious MPCs over extracting near-noise weak MPCs, while maintaining a wide margin over the single-step PI network and VP-LM.
 
 \subsection{Practical Measurement Results}
 \label{sec:field_results}
 
-To assess estimation accuracy and compactness in practical propagation environments without reference multipath parameters, we use the estimated MPCs to reconstruct the withheld verification snapshots and evaluate the resulting extrapolation NMSE in (\ref{eq:phys_loss}) on the practical measurement test set.
+To assess estimation accuracy and spurious-MPC suppression on practical measurement data without reference parameters, we use the estimated MPCs to reconstruct the withheld verification snapshots and evaluate the resulting verification NMSE in (\ref{eq:phys_loss}) on the practical measurement test set.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{fig10_nmse_vs_k}
-\caption{Verification-snapshot extrapolation NMSE versus the number of strongest retained MPCs $K$ on the practical measurement test set.}
+\caption{Verification-snapshot NMSE versus the number of retained MPCs $K$.}
 \label{fig:nmse_vs_k}
 \end{figure}
 
@@ -95,9 +93,9 @@ To assess estimation accuracy and compactness in practical propagation environme
 \label{fig:field_tracks}
 \end{figure}
 
-Fig.~\ref{fig:nmse_vs_k} compares the verification-snapshot extrapolation NMSE when each iterative method retains at most its $K$ strongest MPCs per window, with the single-step PI network shown as a horizontal reference at its single-pass average of $6.34$ MPCs. For the same number of retained MPCs $K \le 5$, the proposed method matches or slightly improves upon SAGE and remains well below the single-step PI network and VP-LM. For $K > 5$, its curve plateaus because the estimator averages only $6.22$ MPCs per window, whereas SAGE continues lowering raw NMSE by outputting $11.60$ components on average. This behavior is consistent with the two-MPC simulation in Fig.~\ref{fig:resolution} and the continuous measurement results in Fig.~\ref{fig:field_tracks}: although SAGE outputs nearly twice as many components, its dominant delay and Doppler evolution closely resembles that of the proposed method, indicating that the extra paths are largely spurious components around strong arrivals rather than distinct physical paths.
+Fig.~\ref{fig:nmse_vs_k} compares the verification-snapshot NMSE when each iterative method retains at most its $K$ strongest MPCs per window, with the single-step PI network shown as a single operating point at its single-pass average of $6.34$ MPCs. For $3 \le K \le 5$, the proposed method matches or slightly outperforms SAGE while remaining well below both the single-step PI network and VP-LM. For $K > 5$, its curve plateaus because the estimator outputs an average of $6.22$ MPCs per window, whereas SAGE achieves a modest further NMSE reduction by outputting $11.60$ MPCs on average---nearly twice as many. Combined with the two-MPC simulation in Fig.~\ref{fig:resolution} and the continuous measurement results in Fig.~\ref{fig:field_tracks}, where SAGE exhibits similar dominant delay and Doppler evolution alongside broadened scatter bands around strong arrivals, this suggests that the extra MPCs mainly absorb residual energy around strong arrivals rather than resolving distinct physical MPCs.
 
-Fig.~\ref{fig:field_tracks} overlays the estimated multipath components on the measured time-varying PDP, zoomed $50\text{--}80\,\mathrm{s}$ delay profiles, and Doppler spectrum over a continuous $186\,\mathrm{s}$ urban measurement segment. Across the full delay and Doppler profiles in Fig.~\ref{fig:field_tracks}(a) and~(c), both the single-step PI network and VP-LM generate dense clutter in signal-free regions, whereas SAGE and the proposed method align closely with the dominant line-of-sight (LoS) and major reflection arrivals in the measured spectra. In the zoomed $50\text{--}80\,\mathrm{s}$ interval in Fig.~\ref{fig:field_tracks}(b), SAGE produces broadened scatter bands along strong arrivals, whereas the proposed method recovers tighter, more coherent delay and Doppler evolution.
+Fig.~\ref{fig:field_tracks} compares the estimated multipath delay and Doppler evolution against the measured time-varying PDP and Doppler spectrum over a continuous $186\,\mathrm{s}$ urban measurement segment. In the full-duration delay profiles in Fig.~\ref{fig:field_tracks}(a), both the single-step PI network and VP-LM generate dense clutter in signal-free delay regions, whereas SAGE and the proposed method align closely with the dominant line-of-sight (LoS) and major reflection arrivals. In the zoomed $50\text{--}80\,\mathrm{s}$ delay interval in Fig.~\ref{fig:field_tracks}(b), the single-step PI network and VP-LM exhibit fragmented delay evolution or heavy background clutter and SAGE produces broadened scatter bands around strong arrivals, while the proposed method extracts tighter, more coherent delay evolution. In the Doppler spectrum in Fig.~\ref{fig:field_tracks}(c), although all four methods follow the overall Doppler shift trend across rapid frequency transitions and sign reversals, the single-step PI network and VP-LM show noticeable spread around the dominant ridge, and SAGE retains a slightly broadened band caused by its excess low-power MPCs. By contrast, the proposed method produces the sharpest and cleanest Doppler evolution, closely tracking the measured data with minimal spurious spread.
 
 \subsection{Generalization, Ablation, and Runtime}
 \label{sec:gen_ablation_time}
@@ -107,7 +105,7 @@ Fig.~\ref{fig:field_tracks} overlays the estimated multipath components on the m
 
 \begin{table}[!t]
 \centering
-\caption{Cross-Scene Generalization of the Proposed Framework (Extrapolation NMSE)}
+\caption{Cross-Scene Generalization of the Proposed Framework (Verification NMSE)}
 \label{tab:cross_scene}
 \begin{tabular}{@{}lccc@{}}
 \toprule
@@ -121,17 +119,16 @@ Over-water & 0.5219 & 0.5427 & $+4.0\%$ \\
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:cross_scene} evaluates cross-scene generalization across four measured propagation scenarios---urban, farmland, suburban, and over-water---by comparing the four-scene trained estimator against models trained on three scenarios and tested directly on the unseen fourth scenario. For each unseen scenario, its simulation and practical measurement data are excluded from training and validation, and the estimator is retrained on the remaining three scenarios for the same number of update steps under the same random seed. Overall, cross-scene performance closely tracks the all-scene baseline, with relative extrapolation NMSE changes bounded between $-1.7\%$ and $+8.9\%$ across all four environments. Specifically, the urban and suburban tests show negligible changes of $-1.7\%$ and $-0.6\%$, while farmland exhibits a $+8.9\%$ relative change over a very low baseline NMSE of $0.0691$, corresponding to an absolute difference of only $0.0061$. Over water, where strong specular reflection dominates and land scattering structures are absent, the propagation environment diverges most from the three land training scenarios, yet the relative NMSE increase remains limited to $+4.0\%$. These results confirm that the trainable modules learn largely environment-agnostic multipath separation and threshold-adaptation rules on top of the calibrated signal model rather than memorizing specific training scenes.
+Table~\ref{tab:cross_scene} evaluates cross-scene generalization across four measured propagation scenarios---urban, farmland, suburban, and over-water---by comparing the four-scene trained estimator against models trained on three scenarios and tested directly on the unseen fourth scenario. For each unseen scenario, its simulation and practical measurement data are excluded from training and validation, and the estimator is retrained on the remaining three scenarios for the same number of update steps under the same random seed. Overall, cross-scene performance closely tracks the all-scene baseline, with relative verification NMSE changes bounded between $-1.7\%$ and $+8.9\%$ across all four environments. Specifically, the urban and suburban tests show negligible changes of $-1.7\%$ and $-0.6\%$, while farmland exhibits a $+8.9\%$ relative change over a very low baseline NMSE of $0.0691$, corresponding to an absolute difference of only $0.0061$. Over water, where strong specular reflection dominates and land scattering structures are absent, the propagation environment diverges most from the three land training scenarios, yet the relative NMSE increase remains limited to $+4.0\%$. These results indicate that the trainable modules learn largely scene-independent multipath separation and threshold-adaptation rules on top of the calibrated signal model rather than memorizing specific training scenes.
 
 \subsubsection{Ablation Study}
 \label{sec:ablation}
 
-Table~\ref{tab:ablation} evaluates the individual contributions of the calibrated residual system response $G(f)$, the verification-snapshot loss $\mathcal{L}_{\mathrm{ver}}$, channel-emulator training data, and Stage~2 multi-source hybrid training on the channel-emulator test set.
-
+Table~\ref{tab:ablation} evaluates the individual contributions of the calibrated residual system response $G(f)$, the verification-snapshot loss $\mathcal{L}_{\mathrm{ver}}$, channel-emulator training data, and Stage~2 multi-source hybrid training.
 
 \begin{table}[!t]
 \centering
-\caption{Ablation Study of Key Framework Components on the Channel-Emulator Test Set}
+\caption{Ablation Study of Key Framework Components}
 \label{tab:ablation}
 \setlength{\tabcolsep}{2.4pt}
 \begin{tabular}{@{}lccccc@{}}
@@ -139,25 +136,25 @@ Table~\ref{tab:ablation} evaluates the individual contributions of the calibrate
 Variant & Prec. & Rec. & F1 & \begin{tabular}[c]{@{}c@{}}Delay\\ RMSE (ns)\end{tabular} & \begin{tabular}[c]{@{}c@{}}Doppler\\ RMSE (Hz)\end{tabular} \\
 \midrule
 Stage-1 emulator only & 0.876 & 0.868 & 0.872 & 2.90 & 0.52 \\
-Without emulator data & 0.879 & 0.869 & 0.874 & 2.81 & 0.48 \\
 Without Stage~2 $\mathcal{L}_{\mathrm{ver}}$ & 0.885 & 0.874 & 0.879 & 2.75 & 0.51 \\
+Without emulator data & 0.879 & 0.869 & 0.874 & 2.81 & 0.48 \\
 Ideal response $G(f) = 1$ & 0.892 & 0.870 & 0.881 & 2.70 & 0.49 \\
 Proposed & \textbf{0.899} & \textbf{0.880} & \textbf{0.884} & \textbf{2.67}  & \textbf{0.49} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Three conclusions emerge from Table~\ref{tab:ablation}. First, adding Stage~2 multi-source hybrid training improves precision, recall, and F1 and reduces both delay and Doppler RMSE relative to Stage-1 training alone. Removing $\mathcal{L}_{\mathrm{ver}}$ during Stage~2 lowers precision and F1 and increases both RMSEs, indicating that the verification-snapshot constraint helps suppress false detections. Second, incorporating channel-emulator measurements yields higher precision and F1 and lower delay RMSE than training without emulator data, indicating the benefit of emulator data for adapting the estimator to practical transceiver chains. Third, replacing the measured residual response $G(f)$ with an ideal response $G(f)=1$ lowers recall and F1 and slightly increases both RMSEs, consistent with model mismatch causing weak physical paths to be missed. This effect is the smallest among the four components on the emulator test set.
+Three conclusions can be drawn.  First, adding Stage~2 multi-source hybrid training improves precision, recall, and F1 while reducing both delay and Doppler RMSE relative to Stage-1 training alone. Removing $\mathcal{L}_{\mathrm{ver}}$ during Stage~2 lowers precision, recall, and F1 and increases both RMSEs, confirming that the verification-snapshot constraint helps suppress false detections. Second, incorporating channel-emulator measurements noticeably improves precision, recall, F1, and delay RMSE with virtually unchanged Doppler RMSE, demonstrating the benefit of emulator data for adapting to practical transceiver chains. Third, replacing the measured residual response $G(f)$ with an ideal response lowers precision, recall, and F1 and slightly increases delay RMSE while leaving Doppler RMSE unchanged; although its impact is the smallest among the four components, it still provides consistent gains in detection and delay accuracy.
 
 
 \subsubsection{Measured Inference Runtime}
 \label{sec:runtime}
 
-Table~\ref{tab:runtime} summarizes the per-window runtime measured across all methods on an NVIDIA RTX 3060 GPU over practical measurement test windows, including noise-variance estimation, least-squares gain solving, and full-window forward evaluation.
+Table~\ref{tab:runtime} summarizes the per-window runtime of all methods measured on the same computer over practical measurement test windows.
 
 \begin{table}[!t]
 \centering
-\caption{Measured Per-Window Runtime on an NVIDIA RTX 3060 GPU}
+\caption{Measured Per-Window Runtime}
 \label{tab:runtime}
 \begin{tabular}{@{}lc@{}}
 \toprule
@@ -171,4 +168,4 @@ Proposed & 4.39 \\
 \end{tabular}
 \end{table}
 
-As shown in Table~\ref{tab:runtime}, the proposed framework achieves an $8.8\times$ speedup over SAGE, substantially accelerating offline processing of large-scale channel measurements. It also runs faster than VP-LM while avoiding the severe resolution and accuracy losses of the single-step PI network, achieving the most balanced trade-off among accuracy, multipath compactness, and computational efficiency.
+As shown in Table~\ref{tab:runtime}, the proposed framework achieves an $8.8\times$ speedup over SAGE, substantially accelerating offline processing of large-scale channel measurements. It also runs faster than VP-LM while avoiding the severe resolution and accuracy losses of the single-step PI network, achieving a balanced trade-off among accuracy, spurious-MPC suppression, and computational efficiency.
